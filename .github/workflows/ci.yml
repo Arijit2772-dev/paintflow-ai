@@ -18,10 +18,10 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.11"   # matches backend/Dockerfile; pinned numpy/pandas/pydantic have no 3.13 wheels
 
       - name: Install backend dependencies
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest httpx==0.27.2
 
       - name: Run backend tests
         run: python -m pytest -q
