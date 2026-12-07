@@ -49,7 +49,7 @@ USER_NAME=""
 DOMAIN=""
 ACME_EMAIL=""
 SSH_KEY=""
-REPO_URL="https://github.com/Arijit2772-dev/hacktu7.0.git"
+REPO_URL="https://github.com/Arijit2772-dev/paintflow-ai.git"
 APP_DIR="/opt/paintflow"
 ADMIN_EMAIL=""
 

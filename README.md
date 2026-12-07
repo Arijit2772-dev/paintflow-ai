@@ -1,5 +1,8 @@
 # PaintFlow.ai
 
+[![CI](https://github.com/Arijit2772-dev/paintflow-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Arijit2772-dev/paintflow-ai/actions/workflows/ci.yml)
+**Live demo: https://paintflow.online**
+
 PaintFlow.ai is a full-stack, role-based paint supply-chain platform with three portals:
 - Admin (manufacturer control tower)
 - Dealer (procurement + fulfillment workspace)
@@ -9,16 +12,9 @@ It includes authentication, dashboards, forecasting, simulations, notifications,
 
 ## Access URLs
 
-### Current Public Demo URL (24/7 VPS)
-- Primary HTTPS URL: [https://paintflow.online](https://paintflow.online)
-- Secondary HTTPS URL: [https://www.paintflow.online](https://www.paintflow.online)
-- Direct IP fallback: [http://82.29.166.114](http://82.29.166.114)
-- VPS IP: `82.29.166.114`
-
-Note:
-- This is the always-on VPS deployment. It does not depend on the laptop or Cloudflare quick tunnels.
-- Use the direct IP fallback if your network has DNS filtering, HTTPS inspection, or temporary domain reachability issues.
-- The Hostinger-backed production domain is live on `https://paintflow.online` with `https://www.paintflow.online` as an additional hostname.
+### Live demo
+- **https://paintflow.online** (Azure VM, Docker Compose behind Caddy with automatic HTTPS)
+- Log in with the seeded demo accounts below. The demo data is reset when the server is rebuilt.
 
 ### Local (Docker)
 - Frontend: `http://localhost:5173`
@@ -184,24 +180,15 @@ Stop:
 Current production deployment:
 
 ```text
-Primary HTTPS URL: https://paintflow.online
-Secondary HTTPS URL: https://www.paintflow.online
-Direct IP fallback: http://82.29.166.114
-Server IP: 82.29.166.114
-Provider: Hostinger VPS
+URL: https://paintflow.online  (www redirects here; plain-HTTP fallback http://172.198.69.244)
+Provider: Azure VM (Standard_B1ms, Ubuntu 24.04, India South Central)
 Stack: Docker Compose + PostgreSQL + FastAPI + React/Nginx + Caddy HTTPS
-```
-
-Current DNS shape:
-
-```text
-A      @      82.29.166.114
-CNAME  www    paintflow.online
+TLS: Let's Encrypt certificate obtained automatically by Caddy
 ```
 
 ### C) Real domain deployment (`https://your-domain`)
 
-1. Configure DNS for your domain (for example `paintflow.online`) to your server IP.
+1. Configure DNS for your domain (for example `paintflow.example.com`) to your server IP.
 2. Fill `.env` with production values, including:
    - `DOMAIN`
    - `ACME_EMAIL`
@@ -228,7 +215,7 @@ Use this script from your local machine to bootstrap server + deploy + print adm
 ./scripts/deploy_24x7_vps.sh \
   --host <SERVER_IP> \
   --user <SSH_USER> \
-  --domain paintflow.online \
+  --domain paintflow.example.com \
   --acme-email admin@paintflow.ai \
   --ssh-key ~/.ssh/id_ed25519
 ```
@@ -311,9 +298,9 @@ docker exec -i paintflow-backend python /app/seed/generate_data.py
 Most likely database is empty. Re-run seed command above.
 
 ### Public link not opening
-Use the production domain first: [https://paintflow.online](https://paintflow.online) or [https://www.paintflow.online](https://www.paintflow.online).
+Use the live demo first: [https://paintflow.online](https://paintflow.online).
 
-If your network has DNS or HTTPS filtering issues, use the direct IP fallback: [http://82.29.166.114](http://82.29.166.114).
+If your network blocks the domain, use the direct IP: [http://172.198.69.244](http://172.198.69.244).
 
 If using quick tunnel, URL may have changed. Run:
 
