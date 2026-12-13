@@ -184,6 +184,14 @@ def test_offline_says_when_it_does_not_know_a_place(net):
     assert r["text"].startswith('I don\'t know a warehouse or region called "Atlantis"')
 
 
+def test_money_is_preformatted_in_indian_units(net):
+    from app.services.copilot.tools import inr
+    assert (inr(8_923_200), inr(17_200_000), inr(85_000)) == ("₹89.2 lakh", "₹1.72 crore", "₹85,000")
+    item = run_tool(net.db, "find_stock_risks", {"kind": "overstock"})["items"][0]
+    assert item["capital_locked"] == inr(item["capital_locked_inr"])
+    assert run_tool(net.db, "network_overview", {})["totals"]["revenue_at_risk"].startswith("₹")
+
+
 def test_offline_formats_rupees_in_indian_units(net):
     r = run_offline(net.db, "overstock in Pune")
     assert "₹2.0 lakh locked" in r["text"]

@@ -34,6 +34,15 @@ OVERSTOCK_DAYS = 90    # above this, overstocked / dead stock (same as the dashb
 TARGET_DAYS = 30       # a transfer tops the destination up to about this much cover
 
 
+def inr(x: float) -> str:
+    """Indian units: ₹1.72 crore, ₹40.3 lakh, ₹85,000."""
+    if abs(x) >= 1e7:
+        return f"₹{x / 1e7:.2f} crore"
+    if abs(x) >= 1e5:
+        return f"₹{x / 1e5:.1f} lakh"
+    return f"₹{x:,.0f}"
+
+
 class ToolError(Exception):
     """A problem the model can fix (unknown name, bad quantity). Sent back as is_error."""
 
@@ -179,6 +188,7 @@ def network_overview(db: Session, _: NoInput) -> dict:
             "overstock_skus": w["overstock_skus"],
             "capacity_used_pct": w["capacity_pct"],
             "revenue_at_risk_inr": w["revenue_at_risk"],
+            "revenue_at_risk": inr(w["revenue_at_risk"]),
         })
     rows.sort(key=lambda r: -r["revenue_at_risk_inr"])
     return {
@@ -188,6 +198,7 @@ def network_overview(db: Session, _: NoInput) -> dict:
             "critical_skus": sum(r["critical_skus"] for r in rows),
             "overstock_skus": sum(r["overstock_skus"] for r in rows),
             "revenue_at_risk_inr": round(sum(r["revenue_at_risk_inr"] for r in rows)),
+            "revenue_at_risk": inr(sum(r["revenue_at_risk_inr"] for r in rows)),
         },
         "definitions": f"critical = under {CRITICAL_DAYS} days of cover; overstock = over {OVERSTOCK_DAYS} days; "
                        f"revenue at risk = estimated sales lost in the next {STOCKOUT_DAYS} days at MRP",
@@ -221,6 +232,7 @@ def find_stock_risks(db: Session, args: StockRisksInput) -> dict:
         row = _level_row(level, w, sku, shade, regions)
         if args.kind == "overstock":
             row["capital_locked_inr"] = round(level.current_stock * sku.unit_cost)
+            row["capital_locked"] = inr(row["capital_locked_inr"])
         rows.append(row)
     rule = f"days_of_cover < {STOCKOUT_DAYS}" if args.kind == "stockout" else f"days_of_cover > {OVERSTOCK_DAYS}"
     return {"kind": args.kind, "rule": rule, "total_matching": total, "showing": len(rows), "items": rows}

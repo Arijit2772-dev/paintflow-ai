@@ -14,18 +14,10 @@ from sqlalchemy.orm import Session
 from app.models import Region, Shade, Warehouse
 from app.services.copilot.agent import _summarize, transfer_widget
 from app.services.copilot.tools import ToolError, run_tool
+from app.services.copilot.tools import inr as _inr
 
 HELP = ("Offline mode answers questions like: \"stockouts in Pune\", \"why is Bridal Red low in Pune?\", "
         "\"overstock in the North\", \"demand trend for Ocean Blue\", \"open transfers\", \"top dealers in West\".")
-
-
-def _inr(x: float) -> str:
-    """Indian units: ₹1.72 crore, ₹40.3 lakh, ₹85,000."""
-    if abs(x) >= 1e7:
-        return f"₹{x / 1e7:.2f} crore"
-    if abs(x) >= 1e5:
-        return f"₹{x / 1e5:.1f} lakh"
-    return f"₹{x:,.0f}"
 
 
 def _find(message: str, names: list[str]) -> str | None:

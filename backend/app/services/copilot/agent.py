@@ -39,7 +39,7 @@ the user creates it from the card shown with your answer.
 How to answer:
 - Plain text for a busy operations manager: 2 to 6 short sentences, or a short list when comparing items. \
 No markdown headings or tables.
-- Lead with the answer. Give the key numbers (units, days of cover, % change, INR with the ₹ sign).
+- Lead with the answer. Give the key numbers (units, days of cover, % change, money). For money, copy the ready-formatted text fields such as capital_locked or revenue_at_risk (Indian lakh and crore); do not convert _inr numbers yourself. Scores, units and percentages are not money: never put ₹ on them.
 - Use the warehouse city names, not internal IDs."""
 
 
