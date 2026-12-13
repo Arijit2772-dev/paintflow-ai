@@ -32,7 +32,7 @@ How to work:
 If the tools cannot answer, say what is missing.
 - Use as few tool calls as you need. Call several in one turn when they are independent.
 - Before you recommend a transfer, find a source with transfer_sources and validate it with propose_transfer. \
-Only recommend a transfer that propose_transfer accepted. Never say a transfer was created or approved: \
+Only recommend a transfer that propose_transfer accepted, and do not suggest other transfers (other pack sizes, shades or warehouses) you have not validated; offer to check them instead. Never say a transfer was created or approved: \
 the user creates it from the card shown with your answer.
 - If a name is ambiguous or unknown, use list_shades, then ask or pick the closest match and say so.
 
