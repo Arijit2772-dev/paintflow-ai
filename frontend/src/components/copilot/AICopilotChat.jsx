@@ -9,6 +9,7 @@ const MAX_HISTORY = 10
 export default function AICopilotChat() {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState(null)   // 'ai' | 'offline'
+  const [provider, setProvider] = useState(null)   // 'anthropic' | 'groq' | null
   const [messages, setMessages] = useState([
     { text: 'Ask me about stock, stockouts, overstock, demand trends, transfers or dealers. '
           + 'Every number comes from the live database.', isUser: false, greeting: true },
@@ -19,7 +20,9 @@ export default function AICopilotChat() {
 
   useEffect(() => {
     if (open && mode === null) {
-      fetchCopilotStatus().then(r => setMode(r.data.mode)).catch(() => setMode('offline'))
+      fetchCopilotStatus()
+        .then(r => { setMode(r.data.mode); setProvider(r.data.provider || null) })
+        .catch(() => setMode('offline'))
     }
   }, [open, mode])
 
@@ -72,12 +75,13 @@ export default function AICopilotChat() {
           <span className="text-sm font-semibold text-white">Operations Copilot</span>
           {mode && (
             <span
-              title={mode === 'ai' ? 'Claude picks tools and reasons over live data'
-                : 'No AI key on the server: keyword router over the same live-data tools'}
+              title={mode !== 'ai' ? 'No AI key on the server: keyword router over the same live-data tools'
+                : provider === 'groq' ? 'An open model on Groq\'s free tier picks tools and reasons over live data'
+                  : 'Claude picks tools and reasons over live data'}
               className={`text-[10px] px-1.5 py-0.5 rounded ${mode === 'ai'
                 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}
             >
-              {mode === 'ai' ? 'Claude' : 'Offline mode'}
+              {mode !== 'ai' ? 'Offline mode' : provider === 'groq' ? 'AI · Groq' : 'Claude'}
             </span>
           )}
         </div>

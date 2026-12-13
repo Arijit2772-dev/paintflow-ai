@@ -11,6 +11,7 @@ from app.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.services.copilot.agent import MODEL, CopilotUnavailable, ai_enabled, run_agent
+from app.services.copilot.agent_groq import GROQ_MODEL, groq_enabled, run_agent_groq
 from app.services.copilot.offline import run_offline
 
 router = APIRouter()
@@ -43,9 +44,19 @@ class ChatRequest(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=10)
 
 
+def _provider():
+    """Claude if an Anthropic key is set, else Groq's free tier, else None (offline mode)."""
+    if ai_enabled():
+        return "anthropic", MODEL, run_agent
+    if groq_enabled():
+        return "groq", GROQ_MODEL, run_agent_groq
+    return None, None, None
+
+
 @router.get("/status")
 def copilot_status(user: User = Depends(require_admin)):
-    return {"mode": "ai" if ai_enabled() else "offline", "model": MODEL if ai_enabled() else None}
+    provider, model, _ = _provider()
+    return {"mode": "ai" if provider else "offline", "provider": provider, "model": model}
 
 
 @router.post("/chat")
@@ -54,13 +65,14 @@ def chat(request: ChatRequest, db: Session = Depends(get_db), user: User = Depen
     message = request.message.strip()
     if not message:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message is empty.")
-    if not ai_enabled():
+    provider, _, run = _provider()
+    if not provider:
         return run_offline(db, message)
     if not _take_ai_slot(user.id):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                             detail=f"AI copilot limit reached ({AI_REQUESTS_PER_HOUR} questions an hour).")
     try:
-        return run_agent(db, message, [t.model_dump() for t in request.history])
+        return run(db, message, [t.model_dump() for t in request.history])
     except CopilotUnavailable as e:
         # Still answer from live data, and say why the AI was not used.
         result = run_offline(db, message)

@@ -5,11 +5,14 @@ Pune sells 40 units/day of Bridal Red 4L and holds 20 (0.5 days of cover), with
 100 units already inbound from Chennai. Mumbai holds 3,000 (reorder point 100).
 For 30 days of cover Pune needs 30 x 40 - 20 - 100 = 1,080 more units.
 """
+import json
 from datetime import timedelta
 from types import SimpleNamespace
 
 import anthropic
+import httpx
 import httpx2
+import openai
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,7 +26,9 @@ from app.models.user import User
 from app.routers import copilot as copilot_router
 from app.services.auth_service import create_access_token, hash_password
 from app.services.copilot import agent
+from app.services.copilot import agent_groq
 from app.services.copilot.agent import CopilotUnavailable, run_agent
+from app.services.copilot.agent_groq import run_agent_groq
 from app.services.copilot.offline import run_offline
 from app.services.copilot.tools import ToolError, run_tool
 
@@ -270,8 +275,9 @@ def test_chat_validates_input(net):
 
 def test_offline_mode_without_api_key(net, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     h = _headers()
-    assert client.get("/api/copilot/status", headers=h).json() == {"mode": "offline", "model": None}
+    assert client.get("/api/copilot/status", headers=h).json() == {"mode": "offline", "provider": None, "model": None}
     r = client.post("/api/copilot/chat", json={"message": "stockouts in Pune"}, headers=h).json()
     assert r["mode"] == "offline" and "T-BR-4L" not in r["text"] and "Bridal Red 4L in Pune" in r["text"]
 
@@ -304,3 +310,115 @@ def test_offline_moves_on_to_the_pack_still_short_after_inbound(net):
     rows = run_tool(net.db, "shade_stock", {"shade": "Bridal Red"})["matches"][0]["levels"]
     pune4 = next(x for x in rows if x["warehouse"] == "Pune" and x["size"] == "4L")
     assert (pune4["inbound_units"], pune4["cover_incl_inbound"]) == (100, 3.0)
+
+
+# ─────────────────────────── Groq (free tier, OpenAI-style tool calls) ───────────────────────────
+
+class FakeGroq:
+    def __init__(self, responses):
+        self.responses, self.calls = list(responses), []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.calls.append({**kwargs, "messages": list(kwargs["messages"])})   # snapshot: the loop appends later
+        r = self.responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def _call(id, name, args):
+    return SimpleNamespace(id=id, type="function",
+                           function=SimpleNamespace(name=name, arguments=args if isinstance(args, str) else json.dumps(args)))
+
+
+def _gresp(finish, content=None, calls=None):
+    msg = SimpleNamespace(content=content, tool_calls=calls)
+    return SimpleNamespace(choices=[SimpleNamespace(finish_reason=finish, message=msg)])
+
+
+def test_groq_agent_runs_tools_and_returns_trace_and_card(net):
+    fake = FakeGroq([
+        _gresp("tool_calls", calls=[_call("c1", "find_stock_risks", {"kind": "stockout", "warehouse": "Pune"})]),
+        _gresp("tool_calls", calls=[_call("c2", "propose_transfer", {"sku_code": "T-BR-4L", "from_warehouse": "Mumbai",
+                                                                     "to_warehouse": "Pune", "quantity": 1080})]),
+        _gresp("stop", content="Move 1,080 units from Mumbai to Pune."),
+    ])
+    out = run_agent_groq(net.db, "What should I do about Pune?", [{"role": "assistant", "text": "hi"}], client=fake)
+
+    assert out["text"] == "Move 1,080 units from Mumbai to Pune."
+    assert out["mode"] == "ai" and out["provider"] == "groq" and out["model"] == agent_groq.GROQ_MODEL
+    assert [(t["tool"], t["ok"]) for t in out["trace"]] == [("find_stock_risks", True), ("propose_transfer", True)]
+    assert out["ui_widget"]["props"]["quantity"] == 1080
+    first = fake.calls[0]
+    assert first["tools"][0]["type"] == "function" and first["tool_choice"] == "auto"
+    assert [m["role"] for m in first["messages"]] == ["system", "user"]      # leading assistant turn dropped
+    last = fake.calls[2]["messages"]
+    assert [m["role"] for m in last] == ["system", "user", "assistant", "tool", "assistant", "tool"]
+    assert last[-2]["tool_calls"][0]["id"] == "c2"
+    assert last[-1] == {"role": "tool", "tool_call_id": "c2", "content": last[-1]["content"]}
+    assert '"quantity":1080' in last[-1]["content"]
+
+
+def test_groq_agent_reports_bad_arguments_and_tool_errors(net):
+    fake = FakeGroq([
+        _gresp("tool_calls", calls=[_call("c1", "shade_stock", "{not json"),
+                                    _call("c2", "shade_stock", {"shade": "Purple Rain"})]),
+        _gresp("stop", content="I couldn't find that shade."),
+    ])
+    out = run_agent_groq(net.db, "Purple Rain stock?", [], client=fake)
+    tool_msgs = [m for m in fake.calls[1]["messages"] if m["role"] == "tool"]
+    assert tool_msgs[0]["content"] == "Error: Tool arguments were not valid JSON."
+    assert "No shade matches" in tool_msgs[1]["content"]
+    assert [t["ok"] for t in out["trace"]] == [False, False] and out["ui_widget"] is None
+
+
+def test_groq_agent_step_limit_and_cut_off_answer(net):
+    loop = _gresp("tool_calls", calls=[_call("c", "open_transfers", {})])
+    out = run_agent_groq(net.db, "x", [], client=FakeGroq([loop] * agent_groq.MAX_STEPS))
+    assert "more steps than I'm allowed" in out["text"] and len(out["trace"]) == agent_groq.MAX_STEPS
+    out = run_agent_groq(net.db, "x", [], client=FakeGroq([_gresp("length", content="Partial")]))
+    assert out["text"].startswith("Partial") and "cut off" in out["text"]
+
+
+@pytest.mark.parametrize("err,msg", [
+    (openai.RateLimitError("rate", response=httpx.Response(429, request=httpx.Request("POST", "https://x")), body=None),
+     "free AI quota"),
+    (openai.APIConnectionError(request=httpx.Request("POST", "https://x")), "Could not reach"),
+    (openai.AuthenticationError("bad", response=httpx.Response(401, request=httpx.Request("POST", "https://x")), body=None),
+     "rejected the server's API key"),
+])
+def test_groq_agent_maps_api_failures_to_unavailable(net, err, msg):
+    with pytest.raises(CopilotUnavailable, match=msg):
+        run_agent_groq(net.db, "x", [], client=FakeGroq([err]))
+
+
+def test_groq_tool_results_are_compact_and_capped(net):
+    text = agent_groq._compact({"rows": [{"a": "x" * 100}] * 100})
+    assert len(text) < agent_groq.MAX_RESULT_CHARS + 100 and "truncated" in text and ": " not in text[:50]
+
+
+def test_provider_order_claude_then_groq_then_offline(net, monkeypatch):
+    h = _headers()
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    assert client.get("/api/copilot/status", headers=h).json() == {
+        "mode": "ai", "provider": "groq", "model": agent_groq.GROQ_MODEL}
+    monkeypatch.setattr(copilot_router, "run_agent_groq",
+                        lambda db, m, hist: {"text": "from groq", "ui_widget": None, "trace": [], "mode": "ai"})
+    assert client.post("/api/copilot/chat", json={"message": "hi"}, headers=h).json()["text"] == "from groq"
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    assert client.get("/api/copilot/status", headers=h).json()["provider"] == "anthropic"
+
+
+def test_groq_quota_error_falls_back_to_offline_with_notice(net, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    monkeypatch.setattr(copilot_router, "_calls", copilot_router.defaultdict(copilot_router.deque))
+
+    def quota(*a, **k):
+        raise CopilotUnavailable("The free AI quota is used up for now. Try again in a minute.")
+    monkeypatch.setattr(copilot_router, "run_agent_groq", quota)
+    r = client.post("/api/copilot/chat", json={"message": "stockouts in Pune"}, headers=_headers()).json()
+    assert r["mode"] == "offline" and r["notice"].startswith("The free AI quota") and "Bridal Red 4L in Pune" in r["text"]

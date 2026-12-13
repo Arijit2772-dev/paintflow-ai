@@ -168,6 +168,7 @@ def _result(text: str, proposal: dict | None, trace: list[dict]) -> dict:
         "trace": trace,
         "mode": "ai",
         "model": MODEL,
+        "provider": "anthropic",
     }
 
 
