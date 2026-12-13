@@ -1,39 +1,68 @@
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+import threading
+import time
+from collections import defaultdict, deque
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
 from app.database import get_db
-from app.services.copilot_service import get_chat_response
-from app.services.inventory_service import get_warehouse_map_data
+from app.middleware.auth import require_admin
+from app.models.user import User
+from app.services.copilot.agent import MODEL, CopilotUnavailable, ai_enabled, run_agent
+from app.services.copilot.offline import run_offline
 
 router = APIRouter()
 
+# AI calls cost money, so each admin gets a fixed number per hour (offline answers are free).
+AI_REQUESTS_PER_HOUR = 30
+_calls: dict[int, deque] = defaultdict(deque)
+_lock = threading.Lock()
+
+
+def _take_ai_slot(user_id: int) -> bool:
+    now = time.monotonic()
+    with _lock:
+        q = _calls[user_id]
+        while q and now - q[0] > 3600:
+            q.popleft()
+        if len(q) >= AI_REQUESTS_PER_HOUR:
+            return False
+        q.append(now)
+        return True
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=4000)
+
 
 class ChatRequest(BaseModel):
-    message: str
-    context: dict | None = None
+    message: str = Field(min_length=1, max_length=1000)
+    history: list[Turn] = Field(default_factory=list, max_length=10)
+
+
+@router.get("/status")
+def copilot_status(user: User = Depends(require_admin)):
+    return {"mode": "ai" if ai_enabled() else "offline", "model": MODEL if ai_enabled() else None}
 
 
 @router.post("/chat")
-async def chat(request: ChatRequest, db: Session = Depends(get_db)):
-    """AI Copilot chat endpoint with Generative UI support."""
-    # Build inventory snapshot for context injection
-    context = request.context or {}
-
-    # Get current inventory state for the copilot
+def chat(request: ChatRequest, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    """Answer an inventory question from live data. Sync on purpose: FastAPI runs it in a thread pool."""
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message is empty.")
+    if not ai_enabled():
+        return run_offline(db, message)
+    if not _take_ai_slot(user.id):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail=f"AI copilot limit reached ({AI_REQUESTS_PER_HOUR} questions an hour).")
     try:
-        map_data = get_warehouse_map_data(db)
-        critical = [w for w in map_data if w["status"] == "critical"]
-        overstocked = [w for w in map_data if w["status"] == "overstocked"]
-
-        snapshot_lines = []
-        for w in critical:
-            snapshot_lines.append(f"CRITICAL: {w['city']} ({w['code']}) - {w['critical_skus']} SKUs at risk, Revenue at risk: ₹{w['revenue_at_risk']:,.0f}")
-        for w in overstocked:
-            snapshot_lines.append(f"OVERSTOCKED: {w['city']} ({w['code']}) - {w['overstock_skus']} SKUs excess")
-
-        context["inventory_snapshot"] = "\n".join(snapshot_lines) if snapshot_lines else "All warehouses healthy."
-    except Exception:
-        context["inventory_snapshot"] = "Unable to fetch inventory data."
-
-    response = await get_chat_response(request.message, context)
-    return response
+        return run_agent(db, message, [t.model_dump() for t in request.history])
+    except CopilotUnavailable as e:
+        # Still answer from live data, and say why the AI was not used.
+        result = run_offline(db, message)
+        result["notice"] = f"{e} Answered in offline mode instead."
+        return result

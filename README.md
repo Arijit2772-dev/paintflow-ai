@@ -78,6 +78,29 @@ flowchart LR
 - Dealer performance
 - Product/Warehouse CRUD
 - Audit logs
+- Operations copilot (chat on the dashboard, see below)
+
+### Operations copilot
+
+Ask "Why is Bridal Red low in Pune?" and the copilot answers from the live database:
+
+- **Claude tool use** (`backend/app/services/copilot/agent.py`): a manual agent loop on the Anthropic
+  Messages API with nine read-only tools (`tools.py`): network overview, stockout/overstock search, stock of a
+  shade per warehouse, demand trend from sales history, transfer sources, transfer validation, open transfers,
+  dealer performance, and name lookup. The system prompt forbids numbers a tool did not return.
+- **Validated transfers**: `propose_transfer` checks the source can spare the units above its reorder point and
+  projects days of cover on both sides, counting stock already inbound in open transfers. It writes nothing;
+  the admin creates the transfer from the card (`POST /api/admin/transfers`, status PENDING).
+- **Traceable**: each answer lists the tool calls it made, with their inputs.
+- **Offline mode**: with no `ANTHROPIC_API_KEY`, a keyword router runs the same tools and writes the answer
+  from their results. If the AI call fails (auth, rate limit, outage), the request falls back to offline mode
+  and says why.
+- **Guardrails**: admin-only endpoints, 1,000-character messages, 30 AI questions per admin per hour,
+  6 tool-use steps per answer, Pydantic validation of every tool input.
+- Tests: `backend/tests/test_copilot.py` (tools on a hand-checkable dataset, offline answers, the agent loop
+  with a fake Claude client, auth, validation, fallback and rate limiting).
+
+Configure with `ANTHROPIC_API_KEY` (and optionally `COPILOT_MODEL`, default `claude-opus-5-5`).
 
 ### Dealer
 - Dashboard with pipeline/activity/trends

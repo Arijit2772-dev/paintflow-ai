@@ -56,12 +56,6 @@ def get_simulation_date() -> date:
 def get_simulation_date_str() -> str:
     return get_simulation_date().isoformat()
 
-# Gemini API key (set via environment variable)
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-
-# Copilot timeout in seconds
-COPILOT_TIMEOUT = 3.0
-
 # JWT config
 JWT_SECRET = os.getenv("JWT_SECRET", "paintflow-secret-key-change-in-production")
 JWT_ALGORITHM = "HS256"
