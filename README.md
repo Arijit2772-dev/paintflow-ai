@@ -14,7 +14,7 @@ It includes authentication, dashboards, forecasting, simulations, notifications,
 
 ### Live demo
 - **https://paintflow.online** (Azure VM, Docker Compose behind Caddy with automatic HTTPS)
-- Log in with the seeded demo accounts below. The demo data is reset when the server is rebuilt.
+- Click "Try the live demo", then pick Admin, Dealer or Customer: one click signs you in with sample data. The accounts are also listed below. The demo data is reset when the server is rebuilt.
 
 ### Local (Docker)
 - Frontend: `http://localhost:5173`

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useSimulation } from '../contexts/SimulationContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -6,6 +7,7 @@ import {
   HomeIcon, ChartBarIcon, ArchiveBoxXMarkIcon,
   ArrowsRightLeftIcon, UserGroupIcon, ArrowRightOnRectangleIcon,
   CubeIcon, BuildingStorefrontIcon, DocumentTextIcon,
+  Bars3Icon, XMarkIcon,
 } from '@heroicons/react/24/outline'
 
 const nav = [
@@ -76,6 +78,7 @@ const scenarioColors = {
 }
 
 export default function AdminLayout() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const { scenario, setScenario } = useSimulation()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -93,7 +96,10 @@ export default function AdminLayout() {
   return (
     <div className="flex h-screen bg-gray-950 text-white">
       {/* Sidebar */}
-      <aside className="w-64 bg-gradient-to-b from-[#081733] via-[#060f23] to-[#040a18] border-r border-blue-900/50 flex flex-col">
+      {menuOpen && (
+        <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 transform transition-transform duration-200 md:static md:translate-x-0 bg-gradient-to-b from-[#081733] via-[#060f23] to-[#040a18] border-r border-blue-900/50 flex flex-col ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6 border-b border-blue-900/40">
           <NavLink to="/app" className="text-xl font-bold">
             Paint<span className="text-cyan-300">Flow</span>.ai
@@ -104,6 +110,7 @@ export default function AdminLayout() {
           {nav.map(({ to, icon: Icon, label, end, activeClass, iconClass }) => (
             <NavLink
               key={to}
+              onClick={() => setMenuOpen(false)}
               to={to}
               end={end}
               className={({ isActive }) =>
@@ -146,15 +153,25 @@ export default function AdminLayout() {
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* Scenario toggle bar */}
-        <header className="bg-[#071532]/88 backdrop-blur-md border-b border-blue-900/40 px-6 py-3 flex items-center gap-3">
-          <span className="text-xs text-blue-100/60 mr-2 uppercase tracking-wide">Simulate:</span>
+        <header className="bg-[#071532]/88 backdrop-blur-md border-b border-blue-900/40 px-4 md:px-6 py-3 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(o => !o)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            className="md:hidden shrink-0 p-2 -ml-2 rounded-lg text-slate-300 hover:bg-white/10"
+          >
+            {menuOpen ? <XMarkIcon className="w-6 h-6" /> : <Bars3Icon className="w-6 h-6" />}
+          </button>
+          <div className="flex items-center gap-3 min-w-0 overflow-x-auto">
+          <span className="shrink-0 text-xs text-blue-100/60 mr-2 uppercase tracking-wide">Simulate:</span>
           {['NORMAL', 'TRUCK_STRIKE', 'HEATWAVE', 'EARLY_MONSOON'].map(s => (
             <button
               key={s}
               onClick={() => setScenario(s)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium transition-all ${
                 scenario === s
                   ? `${scenarioColors[s]} text-white shadow-[0_8px_24px_rgba(2,6,23,0.45)]`
                   : 'bg-slate-800/80 border border-slate-700/80 text-slate-300 hover:bg-slate-700/80'
@@ -163,7 +180,8 @@ export default function AdminLayout() {
               {s === 'NORMAL' ? 'Normal' : s === 'TRUCK_STRIKE' ? 'Truck Strike' : s === 'HEATWAVE' ? 'Heatwave' : 'Early Monsoon'}
             </button>
           ))}
-          <div className="ml-auto flex items-center gap-3">
+          </div>
+          <div className="ml-auto shrink-0 flex items-center gap-3">
             {scenario !== 'NORMAL' && (
               <span className="text-xs text-amber-300 animate-pulse">
                 Simulation Active
@@ -173,7 +191,7 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-4 md:p-6">
           <Outlet />
         </main>
       </div>

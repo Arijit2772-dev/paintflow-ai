@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { ChatBubbleLeftRightIcon, XMarkIcon, PaperAirplaneIcon } from '@heroicons/react/24/solid'
 import { sendChat, fetchCopilotStatus } from '../../api/copilot'
 import ChatBubble from './ChatBubble'
@@ -55,19 +56,22 @@ export default function AICopilotChat() {
     }
   }
 
+  // Portal to <body>: an animated (transformed) parent would otherwise pin this "fixed" widget to the page.
   if (!open) {
-    return (
+    return createPortal(
       <button
         onClick={() => setOpen(true)}
         aria-label="Open AI copilot"
-        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-500 text-white shadow-2xl flex items-center justify-center transition-transform hover:scale-110"
+        className="fixed bottom-6 right-6 z-50 h-12 pl-4 pr-5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium shadow-2xl flex items-center gap-2 transition-transform hover:scale-105"
       >
-        <ChatBubbleLeftRightIcon className="w-6 h-6" />
-      </button>
+        <ChatBubbleLeftRightIcon className="w-5 h-5" />
+        Ask AI copilot
+      </button>,
+      document.body,
     )
   }
 
-  return (
+  return createPortal(
     <div className="fixed bottom-6 right-6 z-50 w-[26rem] max-w-[calc(100vw-2rem)] h-[560px] max-h-[calc(100vh-3rem)] bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 bg-blue-600/20 border-b border-gray-800">
         <div className="flex items-center gap-2">
@@ -141,6 +145,7 @@ export default function AICopilotChat() {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -309,9 +309,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="paint-panel" style={{ animationDelay: '220ms' }}>
-        <AICopilotChat />
-      </div>
+      <AICopilotChat />
 
       <MetricDetailDrawer
         open={!!drawerMetric}

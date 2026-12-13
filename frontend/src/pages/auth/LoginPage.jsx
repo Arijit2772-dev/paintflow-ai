@@ -3,6 +3,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { login } from '../../api/auth'
 
+// Public demo accounts (also listed in the README). Visitors can't change these passwords.
+const DEMO_ACCOUNTS = [
+  { role: 'Admin', email: 'admin@paintflow.ai', password: 'admin123',
+    note: 'Control tower, forecasts, transfers and the AI operations copilot' },
+  { role: 'Dealer', email: 'dealer1@paintflow.ai', password: 'dealer123', note: 'Orders, stock and fulfilment' },
+  { role: 'Customer', email: 'rahul@example.com', password: 'customer123', note: 'Shade discovery and orders' },
+]
+
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -17,13 +25,12 @@ export default function LoginPage() {
     navigate(redirects[user.role] || '/customer', { replace: true })
   }, [user, authLoading, navigate])
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const signIn = async (creds) => {
     setError('')
     setLoading(true)
 
     try {
-      const res = await login({ email, password })
+      const res = await login(creds)
       loginUser(res.data)
       const role = res.data.user.role
       const redirects = { admin: '/admin', dealer: '/dealer', customer: '/customer' }
@@ -35,43 +42,52 @@ export default function LoginPage() {
     }
   }
 
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    signIn({ email, password })
+  }
+
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[#fffaf3] flex items-center justify-center px-4 py-10" style={{ fontFamily: '"Space Grotesk", "Poppins", ui-sans-serif, system-ui, sans-serif' }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <Link to="/" className="text-3xl font-bold text-white">
-            Paint<span className="text-blue-400">Flow</span>.ai
+          <Link to="/" className="text-3xl font-bold text-slate-900">
+            Paint<span className="text-orange-500">Flow</span>.ai
           </Link>
-          <p className="text-gray-500 mt-2">Sign in to your account</p>
+          <p className="text-slate-500 mt-2">Sign in to your account</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-gray-900 rounded-2xl p-8 border border-gray-800 space-y-5">
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-8 border border-orange-100 shadow-[0_18px_40px_rgba(249,115,22,0.10)] space-y-5">
           {error && (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-400">
+            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
           <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Email</label>
+            <label htmlFor="login-email" className="block text-sm text-slate-600 mb-1.5">Email</label>
             <input
+              id="login-email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
               required
-              className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-colors"
               placeholder="you@example.com"
             />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Password</label>
+            <label htmlFor="login-password" className="block text-sm text-slate-600 mb-1.5">Password</label>
             <input
+              id="login-password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               required
-              className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
+              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100 transition-colors"
               placeholder="Enter your password"
             />
           </div>
@@ -79,19 +95,39 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors"
+            className="w-full py-3 bg-gradient-to-r from-[#f97316] to-[#fb923c] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-semibold shadow-[0_10px_24px_rgba(249,115,22,0.3)] transition"
           >
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
 
-          <p className="text-center text-sm text-gray-500">
+          <p className="text-center text-sm text-slate-500">
             Don't have an account?{' '}
-            <Link to="/register" className="text-blue-400 hover:text-blue-300">
+            <Link to="/register" className="text-orange-600 hover:text-orange-700 font-medium">
               Register
             </Link>
           </p>
 
         </form>
+
+        <section aria-labelledby="demo-heading" className="mt-6 bg-white rounded-2xl p-6 border border-orange-100 shadow-[0_18px_40px_rgba(249,115,22,0.10)]">
+          <h2 id="demo-heading" className="text-sm font-semibold text-slate-900">Try the live demo</h2>
+          <p className="text-xs text-slate-500 mt-1 mb-4">One click signs you in to a demo account with sample data.</p>
+          <div className="space-y-2">
+            {DEMO_ACCOUNTS.map(a => (
+              <button
+                key={a.role}
+                type="button"
+                disabled={loading}
+                onClick={() => signIn({ email: a.email, password: a.password })}
+                className={`w-full text-left px-4 py-3 rounded-lg border transition-colors disabled:opacity-50 ${a.role === 'Admin'
+                  ? 'border-orange-300 bg-orange-50 hover:bg-orange-100' : 'border-slate-200 hover:border-orange-200 hover:bg-[#fffaf3]'}`}
+              >
+                <span className="block text-sm font-semibold text-slate-900">Continue as {a.role}</span>
+                <span className="block text-xs text-slate-500 mt-0.5">{a.note}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   )

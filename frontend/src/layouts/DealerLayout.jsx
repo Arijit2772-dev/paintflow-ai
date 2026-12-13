@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   HomeIcon, SparklesIcon, ClipboardDocumentListIcon,
   PlusCircleIcon, UserCircleIcon, ArrowRightOnRectangleIcon, BellAlertIcon, BeakerIcon,
+  Bars3Icon, XMarkIcon,
 } from '@heroicons/react/24/outline'
 import { useAuth } from '../contexts/AuthContext'
 import { fetchCustomerRequests } from '../api/dealer'
@@ -10,6 +11,7 @@ import NotificationBell from '../components/common/NotificationBell'
 import { useSimulation } from '../contexts/SimulationContext'
 
 export default function DealerLayout() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const { user, logout } = useAuth()
   const { scenario, setScenario } = useSimulation()
   const navigate = useNavigate()
@@ -78,7 +80,10 @@ export default function DealerLayout() {
 
   return (
     <div className="flex h-screen bg-gray-950 text-white">
-      <aside className="w-64 bg-gradient-to-b from-[#071c24] via-[#06131f] to-[#04101a] border-r border-emerald-900/45 flex flex-col">
+      {menuOpen && (
+        <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 transform transition-transform duration-200 md:static md:translate-x-0 bg-gradient-to-b from-[#071c24] via-[#06131f] to-[#04101a] border-r border-emerald-900/45 flex flex-col ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6 border-b border-emerald-900/35">
           <NavLink to="/app" className="text-xl font-bold">
             Paint<span className="text-emerald-300">Flow</span>.ai
@@ -89,6 +94,7 @@ export default function DealerLayout() {
           {nav.map(({ to, icon: Icon, label, end, badge, activeClass, iconClass }) => (
             <NavLink
               key={to}
+              onClick={() => setMenuOpen(false)}
               to={to}
               end={end}
               className={({ isActive }) =>
@@ -135,8 +141,17 @@ export default function DealerLayout() {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="bg-[#061923]/88 backdrop-blur-md border-b border-emerald-900/35 px-6 py-3 flex items-center justify-between">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <header className="bg-[#061923]/88 backdrop-blur-md border-b border-emerald-900/35 px-4 md:px-6 py-3 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(o => !o)}
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            className="md:hidden shrink-0 p-2 -ml-2 rounded-lg text-slate-300 hover:bg-white/10"
+          >
+            {menuOpen ? <XMarkIcon className="w-6 h-6" /> : <Bars3Icon className="w-6 h-6" />}
+          </button>
           <div className="space-y-1">
             <p className="text-sm text-emerald-100 font-medium">Dealer Workspace</p>
             <div className="flex items-center gap-2">
@@ -168,7 +183,7 @@ export default function DealerLayout() {
           </div>
           <NotificationBell />
         </header>
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-4 md:p-6">
           <Outlet />
         </main>
       </div>
